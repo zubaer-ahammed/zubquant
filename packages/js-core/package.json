@@ -1,6 +1,6 @@
 {
   "name": "zubquant",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Zero-dependency Post-Quantum Cryptography (NIST FIPS 203 ML-KEM-768, IETF X-Wing Hybrid KEM, FIPS 204 ML-DSA-65, AES-256-GCM) for Browser & Node.js, wire-compatible with PHP, Laravel, and WordPress.",
   "keywords": [
     "post-quantum",
@@ -20,7 +20,7 @@
   "homepage": "https://wp.zubaer.com/zubquant/",
   "repository": {
     "type": "git",
-    "url": "https://github.com/zubaer-ahammed/zubquant.git",
+    "url": "git+https://github.com/zubaer-ahammed/zubquant.git",
     "directory": "packages/js-core"
   },
   "funding": {
