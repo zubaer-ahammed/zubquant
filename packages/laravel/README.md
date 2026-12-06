@@ -47,7 +47,11 @@ $signedToken = ZubQuant::sign(['webhook_event' => 'order.paid']);
 $verified = ZubQuant::verify($signedToken);
 ```
 
+## WordPress
+
+Also available for WordPress: [ZubQuant on WordPress.org](https://wordpress.org/plugins/zubquant/) · [ZubQuant Pro for WordPress](https://wp.zubaer.com/zubquant/#free-vs-pro).
+
 ## License
 
-MIT © [Md. Zubaer Ahammed](https://zubaer.com) — Pro UI Vault & Key Rotation tools available at [Patreon Shop (ZubQuant Pro)](https://www.patreon.com/Zubaer/posts/zubquant-pro-e-0-174534260).
+MIT © [Md. Zubaer Ahammed](https://zubaer.com)
 

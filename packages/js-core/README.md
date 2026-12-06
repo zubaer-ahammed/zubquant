@@ -4,9 +4,7 @@
 
 Built on **NIST FIPS 203 (`ML-KEM-768`)**, **IETF `X-Wing` Hybrid KEM (`ML-KEM-768` + `X25519`)**, **NIST FIPS 204 (`ML-DSA-65`)**, and **Authenticated Encryption (`AES-256-GCM`)**.
 
-100% wire-compatible (`ZPQ1` envelope format) with **`zubaer/zubquant` (PHP / Laravel)** and the **ZubQuant WordPress Plugin**.
-
-[![Get ZubQuant Pro on Patreon](https://img.shields.io/badge/Patreon_Shop-ZubQuant_Pro-F96854)](https://www.patreon.com/Zubaer/posts/zubquant-pro-e-0-174534260)
+100% wire-compatible (`ZPQ1` envelope format) with **`zubaer/zubquant` (PHP / Laravel)** and the **[ZubQuant WordPress Plugin](https://wordpress.org/plugins/zubquant/)**.
 
 ---
 
@@ -78,11 +76,9 @@ if (result.valid) {
 
 ---
 
-## Pro Add-on (`@zubaer/zubquant-pro`)
+## WordPress
 
-Need **WebAuthn Passkey (TouchID / FaceID / YubiKey) Private Key Unlock**, **Multi-Recipient Key Splitting (Admin + Compliance + Recovery Key)**, or **Automated Zero-Downtime Key Rotation**?
-
-Get the Pro add-on at **[Patreon Shop (ZubQuant Pro)](https://www.patreon.com/Zubaer/posts/zubquant-pro-e-0-174534260)**.
+Also available for WordPress: [ZubQuant on WordPress.org](https://wordpress.org/plugins/zubquant/) · [ZubQuant Pro for WordPress](https://wp.zubaer.com/zubquant/#free-vs-pro).
 
 ## License
 

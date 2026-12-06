@@ -39,7 +39,11 @@ $token = ZubQuant::sign(['license' => 'pro', 'domain' => 'zubaer.com'], $sigKeys
 $verified = ZubQuant::verify($token, $sigKeys['verifyKey'], ['parseJson' => true]);
 ```
 
+## WordPress
+
+Also available for WordPress: [ZubQuant on WordPress.org](https://wordpress.org/plugins/zubquant/) · [ZubQuant Pro for WordPress](https://wp.zubaer.com/zubquant/#free-vs-pro).
+
 ## License
 
-MIT © [Md. Zubaer Ahammed](https://zubaer.com) — Get ZubQuant Pro at [Patreon Shop (ZubQuant Pro)](https://www.patreon.com/Zubaer/posts/zubquant-pro-e-0-174534260).
+MIT © [Md. Zubaer Ahammed](https://zubaer.com)
 
