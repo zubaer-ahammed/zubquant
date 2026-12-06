@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Zubaer\ZubQuant;
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -15,8 +19,18 @@ final class ZubQuant
 {
     public const PUB_PREFIX = 'zpq1_pub_';
     public const SEC_PREFIX = 'zpq1_sec_';
-    public const VFY_PREFIX = 'zpq1_vfy_';
-    public const SIG_PREFIX = 'zpq1_sig_';
+    /** FIPS 204 ML-DSA-65 verification key (1952-byte pk) and signing key (32-byte seed). */
+    public const VFY_PREFIX = 'zpq1_mldsa_vfy_';
+    public const SIG_PREFIX = 'zpq1_mldsa_sig_';
+    /** Signed token label: zpq1.ml-dsa-65.<payload>.<signature> */
+    public const SIG_TOKEN_ALG = 'ml-dsa-65';
+    /**
+     * Pre-FIPS 204 signature scheme used up to ZubQuant 1.0.3. It leaked the signing key through
+     * its signatures, so its keys can no longer sign and its tokens never verify.
+     */
+    public const LEGACY_VFY_PREFIX = 'zpq1_vfy_';
+    public const LEGACY_SIG_PREFIX = 'zpq1_sig_';
+    public const LEGACY_SIG_TOKEN_ALG = 'mldsa65';
     private const HKDF_INFO = 'zubquant-zpq1-xwing-aes256gcm';
     private const DEFAULT_AAD = 'zpq1.xwing-aes256gcm';
 
@@ -149,6 +163,7 @@ final class ZubQuant
         if (!empty($options['parseJson'])) {
             $decoded = json_decode($decrypted, true);
             if (json_last_error() !== JSON_ERROR_NONE) {
+                // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
                 throw new RuntimeException('Failed to decode JSON payload: ' . json_last_error_msg());
             }
             return $decoded;
@@ -234,6 +249,7 @@ final class ZubQuant
 
     /**
      * Generates an ML-DSA-65 (NIST FIPS 204) Post-Quantum Digital Signature KeyPair.
+     * The signing key holds the 32-byte FIPS 204 seed xi; the verify key holds the 1952-byte public key.
      *
      * @return array{verifyKey: string, signingKey: string}
      */
@@ -248,14 +264,19 @@ final class ZubQuant
     }
 
     /**
-     * Signs a string or array using ML-DSA-65.
+     * Signs a string or array using ML-DSA-65 (FIPS 204, hedged by default).
+     * Output format: zpq1.ml-dsa-65.<base64url(payload)>.<base64url(signature)>
      *
      * @param string|array<mixed> $payload
+     * @param array{deterministic?: bool} $options deterministic: FIPS 204 deterministic variant (for test vectors)
      */
-    public static function sign(string|array $payload, string $signingKeyStr): string
+    public static function sign(string|array $payload, string $signingKeyStr, array $options = []): string
     {
         if (!str_starts_with($signingKeyStr, self::SIG_PREFIX)) {
-            throw new InvalidArgumentException('Invalid ZubQuant signing key (expected prefix zpq1_sig_)');
+            if (str_starts_with($signingKeyStr, self::LEGACY_SIG_PREFIX)) {
+                throw new InvalidArgumentException('Legacy ZubQuant signing key (zpq1_sig_) uses the insecure pre-FIPS 204 scheme; generate a new signing key pair');
+            }
+            throw new InvalidArgumentException('Invalid ZubQuant signing key (expected prefix zpq1_mldsa_sig_)');
         }
 
         $seed = self::fromBase64Url(substr($signingKeyStr, strlen(self::SIG_PREFIX)));
@@ -263,29 +284,45 @@ final class ZubQuant
             ? (string) json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
             : $payload;
 
-        $sigBytes = MLDsa65::sign($seed, $payloadBytes);
+        $sigBytes = MLDsa65::sign($seed, $payloadBytes, '', !empty($options['deterministic']));
         return implode('.', [
             'zpq1',
-            'mldsa65',
+            self::SIG_TOKEN_ALG,
             self::toBase64Url($payloadBytes),
             self::toBase64Url($sigBytes),
         ]);
     }
 
     /**
+     * True for tokens made by the pre-FIPS 204 scheme (zpq1.mldsa65.*), which can never be trusted.
+     */
+    public static function isLegacySignedToken(string $signedToken): bool
+    {
+        return str_starts_with($signedToken, 'zpq1.' . self::LEGACY_SIG_TOKEN_ALG . '.');
+    }
+
+    /**
      * Verifies an ML-DSA-65 signed token using the public verification key.
+     * Legacy pre-FIPS 204 tokens are always invalid and are flagged with 'legacy' => true.
      *
      * @param array{parseJson?: bool} $options
-     * @return array{valid: bool, payload: mixed}
+     * @return array{valid: bool, payload: mixed, legacy?: bool}
      */
     public static function verify(string $signedToken, string $verifyKeyStr, array $options = []): array
     {
         if (!str_starts_with($verifyKeyStr, self::VFY_PREFIX)) {
-            throw new InvalidArgumentException('Invalid ZubQuant verify key (expected prefix zpq1_vfy_)');
+            if (str_starts_with($verifyKeyStr, self::LEGACY_VFY_PREFIX)) {
+                throw new InvalidArgumentException('Legacy ZubQuant verify key (zpq1_vfy_) belongs to the insecure pre-FIPS 204 scheme; generate a new signing key pair');
+            }
+            throw new InvalidArgumentException('Invalid ZubQuant verify key (expected prefix zpq1_mldsa_vfy_)');
+        }
+
+        if (self::isLegacySignedToken($signedToken)) {
+            return ['valid' => false, 'payload' => null, 'legacy' => true];
         }
 
         $parts = explode('.', $signedToken);
-        if (count($parts) !== 4 || $parts[0] !== 'zpq1' || $parts[1] !== 'mldsa65') {
+        if (count($parts) !== 4 || $parts[0] !== 'zpq1' || $parts[1] !== self::SIG_TOKEN_ALG) {
             return ['valid' => false, 'payload' => null];
         }
 

@@ -7,6 +7,7 @@ export {
   generateSigningKeyPair,
   sign,
   verify,
+  isLegacySignedToken,
   toBase64Url,
   fromBase64Url,
   randomBytes
@@ -27,7 +28,10 @@ export {
 export {
   mldsaKeyGen,
   mldsaSign,
-  mldsaVerify
+  mldsaVerify,
+  mldsaKeyGenInternal,
+  mldsaSignInternal,
+  mldsaVerifyInternal
 } from './mldsa65.js';
 
 export {

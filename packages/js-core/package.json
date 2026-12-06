@@ -1,6 +1,6 @@
 {
   "name": "zubquant",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Zero-dependency Post-Quantum Cryptography (NIST FIPS 203 ML-KEM-768, IETF X-Wing Hybrid KEM, FIPS 204 ML-DSA-65, AES-256-GCM) for Browser & Node.js, wire-compatible with PHP, Laravel, and WordPress.",
   "keywords": [
     "post-quantum",
@@ -52,7 +52,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/zubquant.test.mjs",
+    "test": "node --test test/zubquant.test.mjs test/mldsa65-kat.test.mjs",
     "prepublishOnly": "npm run build && npm test"
   },
   "engines": {

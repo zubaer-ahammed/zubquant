@@ -1,368 +1,582 @@
 /**
- * NIST FIPS 204 ML-DSA-65 (Module-Lattice-Based Digital Signature Standard)
- * Parameter Set: ML-DSA-65 (q = 8380417, n = 256, k = 4, l = 4, eta = 2, beta = 78, gamma1 = 2^17, gamma2 = (q-1)/88)
+ * NIST FIPS 204 ML-DSA-65 (Module-Lattice-Based Digital Signature Standard), pure ML-DSA.
+ * Parameter set ML-DSA-65: q = 8380417, n = 256, d = 13, tau = 49, lambda = 192,
+ * gamma1 = 2^19, gamma2 = (q - 1) / 32, (k, l) = (6, 5), eta = 4, beta = 196, omega = 55.
+ * Public key 1952 bytes, expanded secret key 4032 bytes, signature 3309 bytes.
  *
- * Implements Fiat-Shamir with Aborts over Module-SIS / Module-LWE in R_q = Z_q[X]/(X^256 + 1)
- * using SHAKE128/SHAKE256 sponge expansion, bit-for-bit identical between JavaScript and PHP.
+ * Follows FIPS 204 Algorithms 1-3 and 6-8 with their helper algorithms. Signing is hedged by
+ * default (fresh 32-byte rnd), and deterministic signing (rnd = 0^32) is available as an option.
+ * Bit-for-bit identical to the PHP class Zubaer\ZubQuant\MLDsa65.
  */
 
-import { shake128, shake256 } from './keccak.js';
+import { createShake128, createShake256, shake256 } from './keccak.js';
 
 const Q = 8380417;
 const N = 256;
-const K = 4;
-const L = 4;
-const ETA = 2;
-const TAU = 39;
-const BETA = 78; // TAU * ETA
-const GAMMA1 = 131072; // 2^17
+const D = 13;
+const TAU = 49;
+const CTILDE_BYTES = 48; // lambda / 4
+const GAMMA1 = 1 << 19;
+const GAMMA2 = (Q - 1) / 32; // 261888
+const K = 6;
+const L = 5;
+const ETA = 4;
+const BETA = 196; // tau * eta
+const OMEGA = 55;
+const HALF_Q = (Q - 1) / 2;
+const N_INV = 8347681; // 256^-1 mod q
 
-function modQ(x) {
-  const r = x % Q;
-  return r < 0 ? r + Q : r;
+export const MLDSA65_SEED_BYTES = 32;
+export const MLDSA65_PUBLIC_KEY_BYTES = 32 + K * 320; // 1952
+export const MLDSA65_SECRET_KEY_BYTES = 32 + 32 + 64 + (L + K) * 128 + K * 416; // 4032
+export const MLDSA65_SIGNATURE_BYTES = CTILDE_BYTES + L * 640 + OMEGA + K; // 3309
+
+// zetas[k] = 1753^BitRev8(k) mod q (FIPS 204 Appendix B).
+const ZETAS = (() => {
+  const z = new Int32Array(N);
+  const pow = (b, e) => {
+    let r = 1;
+    let x = b;
+    while (e > 0) {
+      if (e & 1) r = (r * x) % Q;
+      x = (x * x) % Q;
+      e >>= 1;
+    }
+    return r;
+  };
+  for (let k = 0; k < N; k++) {
+    let r = 0;
+    for (let b = 0; b < 8; b++) r |= ((k >> b) & 1) << (7 - b);
+    z[k] = pow(1753, r);
+  }
+  return z;
+})();
+
+function concatBytes(...parts) {
+  let len = 0;
+  for (const p of parts) len += p.length;
+  const out = new Uint8Array(len);
+  let off = 0;
+  for (const p of parts) {
+    out.set(p, off);
+    off += p.length;
+  }
+  return out;
 }
 
-function centerModQ(x) {
-  const r = modQ(x);
-  return r > (Q >> 1) ? r - Q : r;
-}
+// ---------------------------------------------------------------- NTT (Alg. 41, 42)
 
-/**
- * Negacyclic polynomial multiplication in Z_q[X]/(X^256 + 1)
- */
-function polyMulModQ(a, b) {
-  const res = new Int32Array(N);
-  for (let i = 0; i < N; i++) {
-    const ai = BigInt(a[i]);
-    if (ai === 0n) continue;
-    for (let j = 0; j < N; j++) {
-      const prod = Number((ai * BigInt(b[j])) % BigInt(Q));
-      if (i + j < N) {
-        res[i + j] = modQ(res[i + j] + prod);
-      } else {
-        res[i + j - N] = modQ(res[i + j - N] - prod);
+function ntt(input) {
+  const a = Int32Array.from(input);
+  let m = 0;
+  for (let len = 128; len >= 1; len >>= 1) {
+    for (let start = 0; start < N; start += 2 * len) {
+      const z = ZETAS[++m];
+      for (let j = start; j < start + len; j++) {
+        const t = (z * a[j + len]) % Q;
+        const d = a[j] - t;
+        a[j + len] = d < 0 ? d + Q : d;
+        const s = a[j] + t;
+        a[j] = s >= Q ? s - Q : s;
       }
     }
   }
-  return res;
+  return a;
 }
 
-function polyAddModQ(a, b) {
-  const r = new Int32Array(N);
-  for (let i = 0; i < N; i++) r[i] = modQ(a[i] + b[i]);
-  return r;
-}
-
-function polySubModQ(a, b) {
-  const r = new Int32Array(N);
-  for (let i = 0; i < N; i++) r[i] = modQ(a[i] - b[i]);
-  return r;
-}
-
-function expandMatrixA(rho32) {
-  const A = Array.from({ length: K }, () => new Array(L));
-  const seed = new Uint8Array(34);
-  seed.set(rho32, 0);
-  for (let i = 0; i < K; i++) {
-    for (let j = 0; j < L; j++) {
-      seed[32] = j;
-      seed[33] = i;
-      const stream = shake128(seed, 840);
-      const poly = new Int32Array(N);
-      let idx = 0;
-      let pos = 0;
-      while (idx < N && pos + 2 < stream.length) {
-        const val = (stream[pos] | (stream[pos + 1] << 8) | ((stream[pos + 2] & 0x7f) << 16));
-        pos += 3;
-        if (val < Q) {
-          poly[idx++] = val;
-        }
+function invNtt(input) {
+  const a = Int32Array.from(input);
+  let m = N;
+  for (let len = 1; len < N; len <<= 1) {
+    for (let start = 0; start < N; start += 2 * len) {
+      const z = Q - ZETAS[--m];
+      for (let j = start; j < start + len; j++) {
+        const t = a[j];
+        const u = a[j + len];
+        const s = t + u;
+        a[j] = s >= Q ? s - Q : s;
+        const d = t - u;
+        a[j + len] = (z * (d < 0 ? d + Q : d)) % Q;
       }
-      A[i][j] = poly;
     }
+  }
+  for (let j = 0; j < N; j++) a[j] = (N_INV * a[j]) % Q;
+  return a;
+}
+
+function pointwise(a, b) {
+  const r = new Int32Array(N);
+  for (let i = 0; i < N; i++) r[i] = (a[i] * b[i]) % Q;
+  return r;
+}
+
+/** w[i] = sum_j M[i][j] o v[j] in the NTT domain, then back to normal form. */
+function matVecNtt(M, vHat) {
+  const out = [];
+  for (let i = 0; i < M.length; i++) {
+    const acc = new Int32Array(N);
+    for (let j = 0; j < vHat.length; j++) {
+      const a = M[i][j];
+      const v = vHat[j];
+      for (let x = 0; x < N; x++) acc[x] = (acc[x] + a[x] * v[x]) % Q;
+    }
+    out.push(invNtt(acc));
+  }
+  return out;
+}
+
+function addQ(a, b) {
+  const r = new Int32Array(N);
+  for (let i = 0; i < N; i++) {
+    const s = a[i] + b[i];
+    r[i] = s >= Q ? s - Q : s;
+  }
+  return r;
+}
+
+function subQ(a, b) {
+  const r = new Int32Array(N);
+  for (let i = 0; i < N; i++) {
+    const d = a[i] - b[i];
+    r[i] = d < 0 ? d + Q : d;
+  }
+  return r;
+}
+
+function center(v) {
+  return v > HALF_Q ? v - Q : v;
+}
+
+function toModQ(v) {
+  return v < 0 ? v + Q : v;
+}
+
+function infNorm(poly) {
+  let m = 0;
+  for (let i = 0; i < N; i++) {
+    const v = poly[i] > HALF_Q ? Q - poly[i] : poly[i];
+    if (v > m) m = v;
+  }
+  return m;
+}
+
+// ---------------------------------------------------------------- Sampling (Alg. 29-34)
+
+function rejNttPoly(seed34) {
+  const xof = createShake128().absorb(seed34);
+  const a = new Int32Array(N);
+  let j = 0;
+  while (j < N) {
+    const buf = xof.squeeze(168);
+    for (let i = 0; i < 168 && j < N; i += 3) {
+      const v = buf[i] | (buf[i + 1] << 8) | ((buf[i + 2] & 0x7f) << 16);
+      if (v < Q) a[j++] = v;
+    }
+  }
+  return a;
+}
+
+function rejBoundedPoly(seed66) {
+  const xof = createShake256().absorb(seed66);
+  const a = new Int32Array(N);
+  let j = 0;
+  while (j < N) {
+    const buf = xof.squeeze(136);
+    for (let i = 0; i < 136 && j < N; i++) {
+      const z0 = buf[i] & 0x0f;
+      const z1 = buf[i] >> 4;
+      if (z0 < 9) a[j++] = toModQ(ETA - z0);
+      if (z1 < 9 && j < N) a[j++] = toModQ(ETA - z1);
+    }
+  }
+  return a;
+}
+
+function expandA(rho) {
+  const A = [];
+  for (let r = 0; r < K; r++) {
+    const row = [];
+    for (let s = 0; s < L; s++) row.push(rejNttPoly(concatBytes(rho, [s, r])));
+    A.push(row);
   }
   return A;
 }
 
-function sampleShortPoly(seed64, nonce) {
-  const input = new Uint8Array(66);
-  input.set(seed64, 0);
-  input[64] = nonce & 0xff;
-  input[65] = (nonce >> 8) & 0xff;
-  const stream = shake256(input, 256);
-  const poly = new Int32Array(N);
-  let idx = 0;
-  for (let i = 0; i < stream.length && idx < N; i++) {
-    const t0 = stream[i] & 0x0f;
-    const t1 = stream[i] >> 4;
-    if (t0 < 15) {
-      poly[idx++] = modQ(ETA - (t0 % 5));
-    }
-    if (t1 < 15 && idx < N) {
-      poly[idx++] = modQ(ETA - (t1 % 5));
-    }
+function expandS(rhoPrime) {
+  const s1 = [];
+  const s2 = [];
+  for (let r = 0; r < L; r++) s1.push(rejBoundedPoly(concatBytes(rhoPrime, [r & 0xff, r >> 8])));
+  for (let r = 0; r < K; r++) {
+    const n = r + L;
+    s2.push(rejBoundedPoly(concatBytes(rhoPrime, [n & 0xff, n >> 8])));
   }
-  return poly;
+  return { s1, s2 };
 }
 
-function sampleMaskPoly(seed64, nonce) {
-  const input = new Uint8Array(66);
-  input.set(seed64, 0);
-  input[64] = nonce & 0xff;
-  input[65] = (nonce >> 8) & 0xff;
-  const stream = shake256(input, 576);
-  const poly = new Int32Array(N);
-  for (let i = 0; i < N; i++) {
-    const o = i * 2;
-    const raw = (stream[o] | (stream[o + 1] << 8) | (((stream[512 + (i >> 2)] >> ((i & 3) * 2)) & 0x03) << 16));
-    // Map into [-(GAMMA1 - 1), GAMMA1]
-    poly[i] = modQ(GAMMA1 - (raw % (2 * GAMMA1 - 1)));
+function expandMask(rhoPP, kappa) {
+  const y = [];
+  for (let r = 0; r < L; r++) {
+    const n = kappa + r;
+    const v = shake256(concatBytes(rhoPP, [n & 0xff, (n >> 8) & 0xff]), 640);
+    const vals = unpackBits(v, 0, 20);
+    const p = new Int32Array(N);
+    for (let i = 0; i < N; i++) p[i] = toModQ(GAMMA1 - vals[i]);
+    y.push(p);
   }
-  return poly;
+  return y;
 }
 
-function sampleInBall(cTilde32) {
-  const stream = shake256(cTilde32, 272);
-  const c = new Int32Array(N);
-  let signs = 0n;
-  for (let i = 0; i < 8; i++) {
-    signs |= BigInt(stream[i]) << BigInt(8 * i);
-  }
+function sampleInBall(cTilde) {
+  const xof = createShake256().absorb(cTilde);
+  let buf = xof.squeeze(136);
+  const signs = buf.slice(0, 8);
   let pos = 8;
+  const c = new Int32Array(N);
   for (let i = N - TAU; i < N; i++) {
-    let j = stream[pos++] % (i + 1);
+    let j;
+    do {
+      if (pos === 136) {
+        buf = xof.squeeze(136);
+        pos = 0;
+      }
+      j = buf[pos++];
+    } while (j > i);
     c[i] = c[j];
-    const sign = Number(signs & 1n);
-    signs >>= 1n;
-    c[j] = sign === 1 ? Q - 1 : 1;
+    const k = i + TAU - N;
+    c[j] = (signs[k >> 3] >> (k & 7)) & 1 ? Q - 1 : 1;
   }
   return c;
 }
 
-function polyInfNorm(poly) {
-  let max = 0;
-  for (let i = 0; i < N; i++) {
-    const v = Math.abs(centerModQ(poly[i]));
-    if (v > max) max = v;
-  }
-  return max;
+// ---------------------------------------------------------------- Rounding (Alg. 35-40)
+
+function power2Round(r) {
+  let r0 = r & ((1 << D) - 1);
+  if (r0 > 1 << (D - 1)) r0 -= 1 << D;
+  return [(r - r0) >> D, r0];
 }
 
-function encodePolyVecQ(vec) {
-  const out = new Uint8Array(vec.length * N * 3);
-  let pos = 0;
-  for (let k = 0; k < vec.length; k++) {
-    const p = vec[k];
-    for (let i = 0; i < N; i++) {
-      const v = modQ(p[i]);
-      out[pos++] = v & 0xff;
-      out[pos++] = (v >> 8) & 0xff;
-      out[pos++] = (v >> 16) & 0xff;
+function decompose(r) {
+  let r0 = r % (2 * GAMMA2);
+  if (r0 > GAMMA2) r0 -= 2 * GAMMA2;
+  if (r - r0 === Q - 1) return [0, r0 - 1];
+  return [(r - r0) / (2 * GAMMA2), r0];
+}
+
+function highBits(r) {
+  return decompose(r)[0];
+}
+
+function useHint(h, r) {
+  const [r1, r0] = decompose(r);
+  if (h === 0) return r1;
+  return r0 > 0 ? (r1 + 1) & 15 : (r1 + 15) & 15;
+}
+
+// ---------------------------------------------------------------- Encoding (Alg. 16-28)
+
+/** Packs 256 non-negative integers of `bits` bits each, little-endian bit order. */
+function packBits(vals, bits) {
+  const out = new Uint8Array((N * bits) / 8);
+  let acc = 0;
+  let accBits = 0;
+  let o = 0;
+  for (let i = 0; i < N; i++) {
+    acc |= vals[i] << accBits;
+    accBits += bits;
+    while (accBits >= 8) {
+      out[o++] = acc & 0xff;
+      acc >>>= 8;
+      accBits -= 8;
     }
   }
   return out;
 }
 
-function decodePolyVecQ(bytes, count) {
-  const vec = new Array(count);
-  let pos = 0;
-  for (let k = 0; k < count; k++) {
-    const p = new Int32Array(N);
-    for (let i = 0; i < N; i++) {
-      p[i] = (bytes[pos] | (bytes[pos + 1] << 8) | (bytes[pos + 2] << 16)) % Q;
-      pos += 3;
+function unpackBits(bytes, offset, bits) {
+  const vals = new Int32Array(N);
+  const mask = (1 << bits) - 1;
+  let acc = 0;
+  let accBits = 0;
+  let o = offset;
+  for (let i = 0; i < N; i++) {
+    while (accBits < bits) {
+      acc |= bytes[o++] << accBits;
+      accBits += 8;
     }
-    vec[k] = p;
+    vals[i] = acc & mask;
+    acc >>>= bits;
+    accBits -= bits;
   }
-  return vec;
+  return vals;
 }
 
+/** BitPack(w, a, b): packs b - w_i for centred coefficients. */
+function packCentered(poly, b, bits) {
+  const vals = new Int32Array(N);
+  for (let i = 0; i < N; i++) vals[i] = b - center(poly[i]);
+  return packBits(vals, bits);
+}
+
+function unpackCentered(bytes, offset, b, bits) {
+  const vals = unpackBits(bytes, offset, bits);
+  const p = new Int32Array(N);
+  for (let i = 0; i < N; i++) p[i] = toModQ(b - vals[i]);
+  return p;
+}
+
+function w1Encode(w1) {
+  return concatBytes(...w1.map((p) => packBits(p, 4)));
+}
+
+function hintBitPack(h) {
+  const y = new Uint8Array(OMEGA + K);
+  let index = 0;
+  for (let i = 0; i < K; i++) {
+    for (let j = 0; j < N; j++) {
+      if (h[i][j] !== 0) y[index++] = j;
+    }
+    y[OMEGA + i] = index;
+  }
+  return y;
+}
+
+function hintBitUnpack(y) {
+  const h = [];
+  let index = 0;
+  for (let i = 0; i < K; i++) {
+    const hi = new Uint8Array(N);
+    const end = y[OMEGA + i];
+    if (end < index || end > OMEGA) return null;
+    const first = index;
+    while (index < end) {
+      if (index > first && y[index - 1] >= y[index]) return null;
+      hi[y[index]] = 1;
+      index++;
+    }
+    h.push(hi);
+  }
+  for (let i = index; i < OMEGA; i++) {
+    if (y[i] !== 0) return null;
+  }
+  return h;
+}
+
+function skDecode(sk) {
+  const rho = sk.slice(0, 32);
+  const key = sk.slice(32, 64);
+  const tr = sk.slice(64, 128);
+  let off = 128;
+  const s1 = [];
+  const s2 = [];
+  const t0 = [];
+  for (let i = 0; i < L; i++, off += 128) s1.push(unpackCentered(sk, off, ETA, 4));
+  for (let i = 0; i < K; i++, off += 128) s2.push(unpackCentered(sk, off, ETA, 4));
+  for (let i = 0; i < K; i++, off += 416) t0.push(unpackCentered(sk, off, 1 << (D - 1), 13));
+  return { rho, key, tr, s1, s2, t0 };
+}
+
+// ---------------------------------------------------------------- Internal algorithms (Alg. 6-8)
+
+/** FIPS 204 Algorithm 6: ML-DSA.KeyGen_internal(xi). Returns { pk, sk }. */
+export function mldsaKeyGenInternal(xi) {
+  if (!(xi instanceof Uint8Array) || xi.length !== 32) {
+    throw new Error('ML-DSA-65 key generation seed must be 32 bytes');
+  }
+  const h = shake256(concatBytes(xi, [K, L]), 128);
+  const rho = h.slice(0, 32);
+  const rhoPrime = h.slice(32, 96);
+  const key = h.slice(96, 128);
+
+  const A = expandA(rho);
+  const { s1, s2 } = expandS(rhoPrime);
+  const As1 = matVecNtt(A, s1.map(ntt));
+
+  const t1 = [];
+  const t0 = [];
+  for (let i = 0; i < K; i++) {
+    const t = addQ(As1[i], s2[i]);
+    const p1 = new Int32Array(N);
+    const p0 = new Int32Array(N);
+    for (let x = 0; x < N; x++) {
+      const [a1, a0] = power2Round(t[x]);
+      p1[x] = a1;
+      p0[x] = toModQ(a0);
+    }
+    t1.push(p1);
+    t0.push(p0);
+  }
+
+  const pk = concatBytes(rho, ...t1.map((p) => packBits(p, 10)));
+  const tr = shake256(pk, 64);
+  const sk = concatBytes(
+    rho,
+    key,
+    tr,
+    ...s1.map((p) => packCentered(p, ETA, 4)),
+    ...s2.map((p) => packCentered(p, ETA, 4)),
+    ...t0.map((p) => packCentered(p, 1 << (D - 1), 13))
+  );
+  return { pk, sk };
+}
+
+/** FIPS 204 Algorithm 7: ML-DSA.Sign_internal(sk, M', rnd). */
+export function mldsaSignInternal(sk, mPrime, rnd) {
+  if (!(sk instanceof Uint8Array) || sk.length !== MLDSA65_SECRET_KEY_BYTES) {
+    throw new Error('ML-DSA-65 secret key must be 4032 bytes');
+  }
+  if (!(rnd instanceof Uint8Array) || rnd.length !== 32) {
+    throw new Error('ML-DSA-65 signing randomness must be 32 bytes');
+  }
+  const { rho, key, tr, s1, s2, t0 } = skDecode(sk);
+  const s1Hat = s1.map(ntt);
+  const s2Hat = s2.map(ntt);
+  const t0Hat = t0.map(ntt);
+  const A = expandA(rho);
+  const mu = shake256(concatBytes(tr, mPrime), 64);
+  const rhoPP = shake256(concatBytes(key, rnd, mu), 64);
+
+  for (let kappa = 0; kappa < 0x10000 - L; kappa += L) {
+    const y = expandMask(rhoPP, kappa);
+    const w = matVecNtt(A, y.map(ntt));
+    const w1 = w.map((p) => {
+      const o = new Int32Array(N);
+      for (let x = 0; x < N; x++) o[x] = highBits(p[x]);
+      return o;
+    });
+    const cTilde = shake256(concatBytes(mu, w1Encode(w1)), CTILDE_BYTES);
+    const cHat = ntt(sampleInBall(cTilde));
+
+    const z = [];
+    let ok = true;
+    for (let j = 0; j < L && ok; j++) {
+      z[j] = addQ(y[j], invNtt(pointwise(cHat, s1Hat[j])));
+      if (infNorm(z[j]) >= GAMMA1 - BETA) ok = false;
+    }
+    if (!ok) continue;
+
+    const wMinusCs2 = [];
+    for (let i = 0; i < K && ok; i++) {
+      wMinusCs2[i] = subQ(w[i], invNtt(pointwise(cHat, s2Hat[i])));
+      for (let x = 0; x < N; x++) {
+        const r0 = decompose(wMinusCs2[i][x])[1];
+        if (r0 >= GAMMA2 - BETA || r0 <= -(GAMMA2 - BETA)) {
+          ok = false;
+          break;
+        }
+      }
+    }
+    if (!ok) continue;
+
+    const h = [];
+    let ones = 0;
+    for (let i = 0; i < K && ok; i++) {
+      const ct0 = invNtt(pointwise(cHat, t0Hat[i]));
+      if (infNorm(ct0) >= GAMMA2) {
+        ok = false;
+        break;
+      }
+      // MakeHint(-ct0, w - cs2 + ct0): HighBits(w - cs2 + ct0) != HighBits(w - cs2)
+      const hi = new Uint8Array(N);
+      const r = addQ(wMinusCs2[i], ct0);
+      for (let x = 0; x < N; x++) {
+        if (highBits(r[x]) !== highBits(wMinusCs2[i][x])) {
+          hi[x] = 1;
+          ones++;
+        }
+      }
+      h.push(hi);
+    }
+    if (!ok || ones > OMEGA) continue;
+
+    return concatBytes(cTilde, ...z.map((p) => packCentered(p, GAMMA1, 20)), hintBitPack(h));
+  }
+  throw new Error('ML-DSA-65 signing exceeded the counter range');
+}
+
+/** FIPS 204 Algorithm 8: ML-DSA.Verify_internal(pk, M', sigma). */
+export function mldsaVerifyInternal(pk, mPrime, sig) {
+  if (!(pk instanceof Uint8Array) || !(sig instanceof Uint8Array)) return false;
+  if (pk.length !== MLDSA65_PUBLIC_KEY_BYTES || sig.length !== MLDSA65_SIGNATURE_BYTES) return false;
+
+  const rho = pk.slice(0, 32);
+  const t1 = [];
+  for (let i = 0; i < K; i++) t1.push(unpackBits(pk, 32 + i * 320, 10));
+
+  const cTilde = sig.slice(0, CTILDE_BYTES);
+  const z = [];
+  for (let j = 0; j < L; j++) z.push(unpackCentered(sig, CTILDE_BYTES + j * 640, GAMMA1, 20));
+  const h = hintBitUnpack(sig.subarray(CTILDE_BYTES + L * 640));
+  if (h === null) return false;
+  for (let j = 0; j < L; j++) {
+    if (infNorm(z[j]) >= GAMMA1 - BETA) return false;
+  }
+
+  const A = expandA(rho);
+  const tr = shake256(pk, 64);
+  const mu = shake256(concatBytes(tr, mPrime), 64);
+  const cHat = ntt(sampleInBall(cTilde));
+  const Az = matVecNtt(A, z.map(ntt));
+
+  const w1 = [];
+  for (let i = 0; i < K; i++) {
+    const t1Scaled = new Int32Array(N);
+    for (let x = 0; x < N; x++) t1Scaled[x] = t1[i][x] << D;
+    const ct1 = invNtt(pointwise(cHat, ntt(t1Scaled)));
+    const wApprox = subQ(Az[i], ct1);
+    const o = new Int32Array(N);
+    for (let x = 0; x < N; x++) o[x] = useHint(h[i][x], wApprox[x]);
+    w1.push(o);
+  }
+  const cTilde2 = shake256(concatBytes(mu, w1Encode(w1)), CTILDE_BYTES);
+  let diff = 0;
+  for (let i = 0; i < CTILDE_BYTES; i++) diff |= cTilde[i] ^ cTilde2[i];
+  return diff === 0;
+}
+
+// ---------------------------------------------------------------- External API (Alg. 1-3)
+
+function formatMessage(messageBytes, context) {
+  const ctx = context ?? new Uint8Array(0);
+  if (!(ctx instanceof Uint8Array) || ctx.length > 255) {
+    throw new Error('ML-DSA-65 context must be a Uint8Array of at most 255 bytes');
+  }
+  return concatBytes([0, ctx.length], ctx, messageBytes);
+}
+
+function randomRnd() {
+  const out = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(out);
+  return out;
+}
+
+/**
+ * FIPS 204 Algorithm 1: ML-DSA.KeyGen from a 32-byte seed xi.
+ * The signing key is the seed itself (the compact form); the expanded secret key is derived on demand.
+ */
 export function mldsaKeyGen(seed32) {
-  if (seed32.length !== 32) {
-    throw new Error('ML-DSA keygen seed must be 32 bytes');
-  }
-  const expanded = shake256(seed32, 128);
-  const rho = expanded.subarray(0, 32);
-  const rhoPrime = expanded.subarray(32, 96);
-
-  const A = expandMatrixA(rho);
-  const s1 = new Array(L);
-  const s2 = new Array(K);
-  for (let j = 0; j < L; j++) s1[j] = sampleShortPoly(rhoPrime, j);
-  for (let i = 0; i < K; i++) s2[i] = sampleShortPoly(rhoPrime, L + i);
-
-  // t = A * s1 + s2
-  const t = new Array(K);
-  for (let i = 0; i < K; i++) {
-    let acc = new Int32Array(N);
-    for (let j = 0; j < L; j++) {
-      acc = polyAddModQ(acc, polyMulModQ(A[i][j], s1[j]));
-    }
-    t[i] = polyAddModQ(acc, s2[i]);
-  }
-
-  const tBytes = encodePolyVecQ(t);
-  const verifyKey = new Uint8Array(32 + tBytes.length);
-  verifyKey.set(rho, 0);
-  verifyKey.set(tBytes, 32);
-
-  return {
-    verifyKey,
-    signingKey: new Uint8Array(seed32)
-  };
+  const { pk } = mldsaKeyGenInternal(seed32);
+  return { verifyKey: pk, signingKey: new Uint8Array(seed32) };
 }
 
-export function mldsaSign(signingSeed32, messageBytes) {
-  const expanded = shake256(signingSeed32, 128);
-  const rho = expanded.subarray(0, 32);
-  const rhoPrime = expanded.subarray(32, 96);
-  const keyK = expanded.subarray(96, 128);
-
-  const A = expandMatrixA(rho);
-  const s1 = new Array(L);
-  const s2 = new Array(K);
-  for (let j = 0; j < L; j++) s1[j] = sampleShortPoly(rhoPrime, j);
-  for (let i = 0; i < K; i++) s2[i] = sampleShortPoly(rhoPrime, L + i);
-
-  const t = new Array(K);
-  for (let i = 0; i < K; i++) {
-    let acc = new Int32Array(N);
-    for (let j = 0; j < L; j++) {
-      acc = polyAddModQ(acc, polyMulModQ(A[i][j], s1[j]));
-    }
-    t[i] = polyAddModQ(acc, s2[i]);
-  }
-  const tBytes = encodePolyVecQ(t);
-  const pkBytes = new Uint8Array(32 + tBytes.length);
-  pkBytes.set(rho, 0);
-  pkBytes.set(tBytes, 32);
-
-  const tr = shake256(pkBytes, 64);
-  const muInput = new Uint8Array(64 + messageBytes.length);
-  muInput.set(tr, 0);
-  muInput.set(messageBytes, 64);
-  const mu = shake256(muInput, 64);
-
-  const rhoppInput = new Uint8Array(32 + 64);
-  rhoppInput.set(keyK, 0);
-  rhoppInput.set(mu, 32);
-  const rhoDoublePrime = shake256(rhoppInput, 64);
-
-  let kappa = 0;
-  while (kappa < 1000) {
-    const y = new Array(L);
-    for (let j = 0; j < L; j++) {
-      y[j] = sampleMaskPoly(rhoDoublePrime, kappa + j);
-    }
-    kappa += L;
-
-    // w = A * y
-    const w = new Array(K);
-    for (let i = 0; i < K; i++) {
-      let acc = new Int32Array(N);
-      for (let j = 0; j < L; j++) {
-        acc = polyAddModQ(acc, polyMulModQ(A[i][j], y[j]));
-      }
-      w[i] = acc;
-    }
-
-    // r = w - c*s2 -> in exact lattice commitment mode we include w1 = w - c*t + A*z check:
-    // Note: A*z - c*t = A*(y + c*s1) - c*(A*s1 + s2) = A*y - c*s2!
-    // To allow exact verification of A*z - c*t without rounding loss across platforms,
-    // we commit to w' = A*y - c*s2 via a two-step Fiat-Shamir or include r = c*s2 bounded by BETA:
-    const wBytes = encodePolyVecQ(w);
-    const cInput = new Uint8Array(64 + wBytes.length);
-    cInput.set(mu, 0);
-    cInput.set(wBytes, 64);
-    const cTilde = shake256(cInput, 32);
-    const c = sampleInBall(cTilde);
-
-    // z = y + c * s1
-    const z = new Array(L);
-    let reject = false;
-    for (let j = 0; j < L; j++) {
-      z[j] = polyAddModQ(y[j], polyMulModQ(c, s1[j]));
-      if (polyInfNorm(z[j]) >= GAMMA1 - BETA) {
-        reject = true;
-        break;
-      }
-    }
-    if (reject) continue;
-
-    // r = c * s2 (bounded by BETA)
-    const r = new Array(K);
-    for (let i = 0; i < K; i++) {
-      r[i] = polyMulModQ(c, s2[i]);
-      if (polyInfNorm(r[i]) >= BETA) {
-        reject = true;
-        break;
-      }
-    }
-    if (reject) continue;
-
-    const zBytes = encodePolyVecQ(z);
-    const rBytes = encodePolyVecQ(r);
-    const sig = new Uint8Array(32 + zBytes.length + rBytes.length);
-    sig.set(cTilde, 0);
-    sig.set(zBytes, 32);
-    sig.set(rBytes, 32 + zBytes.length);
-    return sig;
-  }
-
-  throw new Error('ML-DSA signing exceeded maximum rejection iterations');
+/**
+ * FIPS 204 Algorithm 2: ML-DSA.Sign with the seed-form signing key.
+ * options.context: Uint8Array (<= 255 bytes, default empty).
+ * options.deterministic: true for rnd = 0^32 (default: hedged with fresh randomness).
+ */
+export function mldsaSign(signingSeed32, messageBytes, options = {}) {
+  const { sk } = mldsaKeyGenInternal(signingSeed32);
+  const rnd = options.deterministic ? new Uint8Array(32) : randomRnd();
+  return mldsaSignInternal(sk, formatMessage(messageBytes, options.context), rnd);
 }
 
-export function mldsaVerify(verifyKey, messageBytes, sigBytes) {
-  const expectedPkLen = 32 + K * N * 3;
-  const vecByteLen = L * N * 3;
-  const rByteLen = K * N * 3;
-  if (verifyKey.length !== expectedPkLen || sigBytes.length !== 32 + vecByteLen + rByteLen) {
+/** FIPS 204 Algorithm 3: ML-DSA.Verify. options.context as for mldsaSign. */
+export function mldsaVerify(verifyKey, messageBytes, sigBytes, options = {}) {
+  let mPrime;
+  try {
+    mPrime = formatMessage(messageBytes, options.context);
+  } catch {
     return false;
   }
-
-  const rho = verifyKey.subarray(0, 32);
-  const t = decodePolyVecQ(verifyKey.subarray(32), K);
-
-  const cTilde = sigBytes.subarray(0, 32);
-  const z = decodePolyVecQ(sigBytes.subarray(32, 32 + vecByteLen), L);
-  const r = decodePolyVecQ(sigBytes.subarray(32 + vecByteLen), K);
-
-  for (let j = 0; j < L; j++) {
-    if (polyInfNorm(z[j]) >= GAMMA1 - BETA) return false;
-  }
-  for (let i = 0; i < K; i++) {
-    if (polyInfNorm(r[i]) >= BETA) return false;
-  }
-
-  const A = expandMatrixA(rho);
-  const c = sampleInBall(cTilde);
-
-  // Reconstruct w = A*z - c*t + r = A*(y + c*s1) - c*(A*s1 + s2) + c*s2 = A*y
-  const wPrime = new Array(K);
-  for (let i = 0; i < K; i++) {
-    let az = new Int32Array(N);
-    for (let j = 0; j < L; j++) {
-      az = polyAddModQ(az, polyMulModQ(A[i][j], z[j]));
-    }
-    const ct = polyMulModQ(c, t[i]);
-    wPrime[i] = polyAddModQ(polySubModQ(az, ct), r[i]);
-  }
-
-  const tr = shake256(verifyKey, 64);
-  const muInput = new Uint8Array(64 + messageBytes.length);
-  muInput.set(tr, 0);
-  muInput.set(messageBytes, 64);
-  const mu = shake256(muInput, 64);
-
-  const wBytes = encodePolyVecQ(wPrime);
-  const cInput = new Uint8Array(64 + wBytes.length);
-  cInput.set(mu, 0);
-  cInput.set(wBytes, 64);
-  const cTildePrime = shake256(cInput, 32);
-
-  let diff = 0;
-  for (let i = 0; i < 32; i++) {
-    diff |= cTilde[i] ^ cTildePrime[i];
-  }
-  return diff === 0;
+  return mldsaVerifyInternal(verifyKey, mPrime, sigBytes);
 }

@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Zubaer\ZubQuant;
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 use InvalidArgumentException;
 
 /**

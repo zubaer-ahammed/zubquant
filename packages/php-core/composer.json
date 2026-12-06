@@ -43,7 +43,10 @@
     }
   },
   "scripts": {
-    "test": "php tests/CrossLanguageTest.php"
+    "test": [
+      "php tests/MLDsa65KatTest.php",
+      "php tests/CrossLanguageTest.php"
+    ]
   }
 }
 

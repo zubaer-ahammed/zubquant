@@ -36,8 +36,12 @@ Encrypts the payload once with a random Content Encryption Key (CEK) and encapsu
 Uses lattice-based **ML-DSA-65 (NIST FIPS 204)** digital signatures:
 
 ```text
-zpq1.mldsa65.<base64url(payload)>.<base64url(signature)>
+zpq1.ml-dsa-65.<base64url(payload)>.<base64url(signature)>
 ```
+
+Signing follows FIPS 204 exactly (pure ML-DSA-65, empty context, hedged randomness): 1952-byte public keys, 3309-byte signatures, and the 32-byte seed as the signing key. Keys use the prefixes `zpq1_mldsa_sig_` and `zpq1_mldsa_vfy_`. Both the JS and PHP code are tested against OpenSSL reference values in `spec/mldsa65-kat.json` (regenerate with `packages/js-core/scripts/gen-mldsa65-kat.mjs`).
+
+> **Breaking change from ZubQuant 1.0.3 and earlier:** the old `zpq1.mldsa65.*` tokens and `zpq1_sig_` / `zpq1_vfy_` keys used a non-standard scheme whose signatures revealed the signing key. They are rejected: `verify()` returns `legacy: true`, and the old keys throw. Generate a new signing key pair and re-sign anything you still need.
 
 ---
 

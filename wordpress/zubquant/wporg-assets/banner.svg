@@ -1,0 +1,268 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1544 500" width="1544" height="500">
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="banBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#081122" />
+      <stop offset="55%" stop-color="#050b17" />
+      <stop offset="100%" stop-color="#02040a" />
+    </linearGradient>
+
+    <!-- Ambient Glow Left -->
+    <radialGradient id="banGlowLeft" cx="15%" cy="50%" r="45%">
+      <stop offset="0%" stop-color="#0284c7" stop-opacity="0.30" />
+      <stop offset="60%" stop-color="#7c3aed" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Ambient Glow Right -->
+    <radialGradient id="banGlowRight" cx="80%" cy="40%" r="50%">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.22" />
+      <stop offset="50%" stop-color="#059669" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Shield Border Gradient -->
+    <linearGradient id="banShieldBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="40%" stop-color="#818cf8" />
+      <stop offset="80%" stop-color="#c084fc" />
+      <stop offset="100%" stop-color="#34d399" />
+    </linearGradient>
+
+    <!-- Card Background -->
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f1f38" />
+      <stop offset="100%" stop-color="#081220" />
+    </linearGradient>
+
+    <!-- Mini Card Gradient -->
+    <linearGradient id="miniCard" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#162947" />
+      <stop offset="100%" stop-color="#0d192b" />
+    </linearGradient>
+
+    <filter id="banDrop" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="24" flood-color="#000000" flood-opacity="0.8" />
+      <feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0284c7" flood-opacity="0.25" />
+    </filter>
+
+    <filter id="neon" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <style>
+    .font-brand { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-weight: 800; }
+    .font-sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-weight: 600; }
+    .font-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-weight: 400; }
+    .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  </style>
+
+  <!-- Background Canvas -->
+  <rect width="1544" height="500" fill="url(#banBg)" />
+  <rect width="1544" height="500" fill="url(#banGlowLeft)" />
+  <rect width="1544" height="500" fill="url(#banGlowRight)" />
+
+  <!-- Background Quantum Grid Mesh (Subtle) -->
+  <g opacity="0.08" stroke="#38bdf8" stroke-width="1">
+    <line x1="0" y1="100" x2="1544" y2="100" />
+    <line x1="0" y1="200" x2="1544" y2="200" />
+    <line x1="0" y1="300" x2="1544" y2="300" />
+    <line x1="0" y1="400" x2="1544" y2="400" />
+    <line x1="200" y1="0" x2="200" y2="500" />
+    <line x1="400" y1="0" x2="400" y2="500" />
+    <line x1="600" y1="0" x2="600" y2="500" />
+    <line x1="800" y1="0" x2="800" y2="500" />
+    <line x1="1000" y1="0" x2="1000" y2="500" />
+    <line x1="1200" y1="0" x2="1200" y2="500" />
+    <line x1="1400" y1="0" x2="1400" y2="500" />
+  </g>
+
+  <!-- LEFT BRANDING & TYPOGRAPHY BLOCK -->
+  <g transform="translate(70, 70)">
+
+    <!-- Micro Shield Icon Next to Title -->
+    <g transform="translate(0, 8) scale(0.18)" filter="url(#neon)">
+      <path d="M 256,40 C 370,40 460,70 496,105 C 496,350 380,480 256,560 C 132,480 16,350 16,105 C 52,70 142,40 256,40 Z"
+            fill="url(#banShieldBorder)" />
+      <path d="M 256,58 C 360,58 445,86 478,118 C 478,338 370,458 256,532 C 142,458 34,338 34,118 C 67,86 152,58 256,58 Z"
+            fill="#091326" />
+      <circle cx="256" cy="270" r="85" fill="#0c1d38" stroke="#38bdf8" stroke-width="8" />
+      <rect x="206" y="250" width="100" height="48" rx="10" fill="#071224" stroke="#38bdf8" stroke-width="4" />
+      <line x1="226" y1="274" x2="286" y2="274" stroke="#34d399" stroke-width="6" stroke-linecap="round" />
+    </g>
+
+    <!-- Main Title -->
+    <text x="110" y="80" class="font-brand" font-size="64" fill="#ffffff" letter-spacing="-0.03em">ZubQuant</text>
+    <text x="440" y="55" class="font-sub" font-size="14" fill="#38bdf8" letter-spacing="0.08em">NIST PQC SAFE</text>
+
+    <!-- Subtitle -->
+    <text x="0" y="132" class="font-sub" font-size="24" fill="#38bdf8" letter-spacing="-0.01em">
+      Post-Quantum Encryption &amp; Zero-Knowledge Vault
+    </text>
+
+    <!-- Description -->
+    <text x="0" y="172" class="font-body" font-size="17" fill="#94a3b8" letter-spacing="-0.005em">
+      Encrypt WordPress form entries with your public key, decrypt them only in your
+    </text>
+    <text x="0" y="198" class="font-body" font-size="17" fill="#94a3b8" letter-spacing="-0.005em">
+      browser, and keep an ML-DSA-65 signed security audit log.
+    </text>
+
+    <!-- PILL BADGES (Row 1) -->
+    <g transform="translate(0, 230)">
+      <!-- Badge 1: FIPS 203 -->
+      <g transform="translate(0, 0)">
+        <rect width="210" height="38" rx="8" fill="#0c1b33" stroke="#0284c7" stroke-width="1.5" />
+        <text x="16" y="24" class="font-sub" font-size="13" fill="#e0f2fe">🛡️ NIST FIPS 203 (ML-KEM)</text>
+      </g>
+
+      <!-- Badge 2: Hybrid X-Wing -->
+      <g transform="translate(225, 0)">
+        <rect width="225" height="38" rx="8" fill="#0c1b33" stroke="#059669" stroke-width="1.5" />
+        <text x="16" y="24" class="font-sub" font-size="13" fill="#a7f3d0">⚡ Hybrid X-Wing + AES-256</text>
+      </g>
+
+      <!-- Badge 3: FIPS 204 -->
+      <g transform="translate(465, 0)">
+        <rect width="205" height="38" rx="8" fill="#0c1b33" stroke="#7c3aed" stroke-width="1.5" />
+        <text x="16" y="24" class="font-sub" font-size="13" fill="#ddd6fe">🔑 NIST FIPS 204 (ML-DSA)</text>
+      </g>
+    </g>
+
+    <!-- PILL BADGES (Row 2) -->
+    <g transform="translate(0, 280)">
+      <!-- Badge 4: Zero-Knowledge -->
+      <g transform="translate(0, 0)">
+        <rect width="180" height="36" rx="8" fill="#07152b" stroke="#38bdf8" stroke-width="1" />
+        <text x="14" y="23" class="font-sub" font-size="12.5" fill="#38bdf8">🔒 Decrypt in browser</text>
+      </g>
+
+      <!-- Badge 5: Forms Support -->
+      <g transform="translate(192, 0)">
+        <rect width="265" height="36" rx="8" fill="#07152b" stroke="rgba(255,255,255,0.15)" stroke-width="1" />
+        <text x="14" y="23" class="font-sub" font-size="12.5" fill="#cbd5e1">✉️ CF7, WPForms, Elementor, Ninja</text>
+      </g>
+
+      <!-- Badge 6: Password Shield -->
+      <g transform="translate(470, 0)">
+        <rect width="200" height="36" rx="8" fill="#07152b" stroke="rgba(255,255,255,0.15)" stroke-width="1" />
+        <text x="14" y="23" class="font-sub" font-size="12.5" fill="#cbd5e1">🔏 Signed audit log</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- RIGHT SIDE: SLEEK FLOATING DASHBOARD PREVIEW CARD -->
+  <g transform="translate(860, 48)" filter="url(#banDrop)">
+    <!-- Main Card Body -->
+    <rect width="614" height="404" rx="16" fill="url(#cardBg)" stroke="rgba(56, 189, 248, 0.35)" stroke-width="1.5" />
+
+    <!-- Card Header Bar -->
+    <rect width="614" height="60" rx="16" fill="#0a162b" />
+    <path d="M 0,60 L 614,60" stroke="rgba(56, 189, 248, 0.2)" stroke-width="1" />
+
+    <!-- Card Header Title -->
+    <text x="24" y="37" class="font-sub" font-size="16" fill="#ffffff">🛡️ ZubQuant Safe — Quantum Protection Active</text>
+
+    <!-- Green Beacon Indicator -->
+    <rect x="460" y="18" width="130" height="26" rx="13" fill="#064e3b" stroke="#10b981" stroke-width="1" />
+    <circle cx="475" cy="31" r="5" fill="#34d399" filter="url(#neon)" />
+    <text x="488" y="36" class="font-sub" font-size="12" fill="#a7f3d0">Protection Active</text>
+
+    <!-- TAB BAR IN CARD -->
+    <g transform="translate(24, 78)">
+      <!-- Tab 1 -->
+      <rect width="180" height="32" rx="6" fill="#0284c7" />
+      <text x="14" y="21" class="font-sub" font-size="12" fill="#ffffff">🔑 Password Seal</text>
+
+      <!-- Tab 2 -->
+      <rect x="190" width="145" height="32" rx="6" fill="#0c1c33" stroke="rgba(255,255,255,0.1)" />
+      <text x="204" y="21" class="font-sub" font-size="12" fill="#94a3b8">📬 Vault &amp; Forms</text>
+
+      <!-- Tab 3 -->
+      <rect x="345" width="115" height="32" rx="6" fill="#0c1c33" stroke="rgba(255,255,255,0.1)" />
+      <text x="358" y="21" class="font-sub" font-size="12" fill="#94a3b8">📜 Audit Log</text>
+
+      <!-- Tab 4: Pro Suite -->
+      <rect x="470" width="95" height="32" rx="6" fill="#4c1d95" stroke="#8b5cf6" stroke-width="1" />
+      <text x="482" y="21" class="font-sub" font-size="11.5" fill="#e9d5ff">⚙️ Settings</text>
+    </g>
+
+    <!-- MINI ARCHITECTURE DIAGRAM INSIDE CARD -->
+    <g transform="translate(24, 128)">
+      <rect width="566" height="136" rx="10" fill="#071120" stroke="rgba(56, 189, 248, 0.2)" stroke-width="1" />
+      <text x="18" y="24" class="font-sub" font-size="11.5" fill="#38bdf8">⚡ PUBLIC-KEY DROP-BOX ARCHITECTURE</text>
+
+      <!-- Flow Step 1 -->
+      <g transform="translate(18, 38)">
+        <rect width="115" height="78" rx="6" fill="url(#miniCard)" stroke="#38bdf8" stroke-width="1" />
+        <text x="10" y="26" class="font-sub" font-size="11" fill="#38bdf8">1. Visitor</text>
+        <text x="10" y="44" class="font-body" font-size="9.5" fill="#cbd5e1">Submits Form</text>
+        <text x="10" y="58" class="font-body" font-size="9.5" fill="#94a3b8">(CF7, WPForms)</text>
+      </g>
+
+      <!-- Arrow 1 -->
+      <path d="M 139,78 L 157,78" stroke="#34d399" stroke-width="2" marker-end="url(#arrow)" />
+      <text x="143" y="72" font-size="14" fill="#34d399">→</text>
+
+      <!-- Flow Step 2 -->
+      <g transform="translate(162, 38)">
+        <rect width="125" height="78" rx="6" fill="url(#miniCard)" stroke="#059669" stroke-width="1" />
+        <text x="10" y="26" class="font-sub" font-size="11" fill="#34d399">2. X-Wing Lock</text>
+        <text x="10" y="44" class="font-body" font-size="9.5" fill="#cbd5e1">ML-KEM-768 +</text>
+        <text x="10" y="58" class="font-body" font-size="9.5" fill="#94a3b8">Public Key Only</text>
+      </g>
+
+      <!-- Arrow 2 -->
+      <text x="293" y="72" font-size="14" fill="#34d399">→</text>
+
+      <!-- Flow Step 3 -->
+      <g transform="translate(312, 38)">
+        <rect width="115" height="78" rx="6" fill="url(#miniCard)" stroke="#64748b" stroke-width="1" />
+        <text x="10" y="26" class="font-sub" font-size="11" fill="#cbd5e1">3. Server DB</text>
+        <text x="10" y="44" class="font-body" font-size="9.5" fill="#f87171">Key locked by you</text>
+        <text x="10" y="58" class="font-body" font-size="9.5" fill="#94a3b8">Sealed Capsule</text>
+      </g>
+
+      <!-- Arrow 3 -->
+      <text x="433" y="72" font-size="14" fill="#34d399">→</text>
+
+      <!-- Flow Step 4 -->
+      <g transform="translate(452, 38)">
+        <rect width="100" height="78" rx="6" fill="#042f2e" stroke="#14b8a6" stroke-width="1.5" />
+        <text x="10" y="26" class="font-sub" font-size="11" fill="#2dd4bf">4. Admin</text>
+        <text x="10" y="44" class="font-body" font-size="9.5" fill="#ffffff">In-Browser</text>
+        <text x="10" y="58" class="font-body" font-size="9.5" fill="#5eead4">Decryption</text>
+      </g>
+    </g>
+
+    <!-- STATS ROW IN CARD -->
+    <g transform="translate(24, 282)">
+      <!-- Stat 1 -->
+      <g transform="translate(0, 0)">
+        <rect width="175" height="68" rx="8" fill="#061e1b" stroke="#059669" stroke-width="1" />
+        <text x="16" y="28" class="font-brand" font-size="18" fill="#34d399">ML-KEM-768</text>
+        <text x="16" y="48" class="font-sub" font-size="11.5" fill="#6ee7b7">NIST FIPS 203 Lattice</text>
+      </g>
+
+      <!-- Stat 2 -->
+      <g transform="translate(195, 0)">
+        <rect width="175" height="68" rx="8" fill="#1e1338" stroke="#7c3aed" stroke-width="1" />
+        <text x="16" y="28" class="font-brand" font-size="18" fill="#c084fc">ML-DSA-65</text>
+        <text x="16" y="48" class="font-sub" font-size="11.5" fill="#d8b4fe">NIST FIPS 204 Signatures</text>
+      </g>
+
+      <!-- Stat 3 -->
+      <g transform="translate(390, 0)">
+        <rect width="175" height="68" rx="8" fill="#082238" stroke="#0284c7" stroke-width="1" />
+        <text x="16" y="28" class="font-brand" font-size="18" fill="#38bdf8">Password Seal</text>
+        <text x="16" y="48" class="font-sub" font-size="11.5" fill="#7dd3fc">Signed hash fingerprints</text>
+      </g>
+    </g>
+
+    <!-- Footer Note -->
+    <text x="24" y="380" class="font-mono" font-size="10.5" fill="#64748b">✓ PHP 8.1+ · BROWSER WEBCRYPTO · WORDPRESS 6.2+ · NO EXTERNAL CALLS</text>
+  </g>
+</svg>
+

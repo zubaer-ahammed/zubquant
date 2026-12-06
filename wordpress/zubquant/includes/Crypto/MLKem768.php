@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Zubaer\ZubQuant;
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * NIST FIPS 203 ML-KEM-768 (k = 3, eta1 = 2, eta2 = 2, du = 10, dv = 4, q = 3329, n = 256)
  * Bit-for-bit identical to packages/js-core/src/mlkem768.js.

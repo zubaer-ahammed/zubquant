@@ -7,6 +7,7 @@ namespace Zubaer\LaravelZubQuant\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 use Zubaer\ZubQuant\ZubQuant;
 
 /**
@@ -17,14 +18,31 @@ class VerifyQuantumSignature
     public function handle(Request $request, Closure $next, ?string $verifyKeyConfig = null): Response
     {
         $token = $request->header('X-ZubQuant-Signature');
-        $verifyKey = $verifyKeyConfig ?? (function_exists('config') ? config('zubquant.verify_key') : null);
+        $verifyKey = null;
 
-        if (empty($token) || empty($verifyKey)) {
+        if (is_string($verifyKeyConfig) && $verifyKeyConfig !== '') {
+            $verifyKey = str_starts_with($verifyKeyConfig, 'zpq1_mldsa_vfy_')
+                ? $verifyKeyConfig
+                : (function_exists('config') ? config($verifyKeyConfig) : null);
+        } elseif (function_exists('config')) {
+            $verifyKey = config('zubquant.verify_key');
+        }
+
+        if (!is_string($token) || $token === '' || !is_string($verifyKey) || $verifyKey === '') {
             abort(401, 'Missing Post-Quantum Signature (X-ZubQuant-Signature).');
         }
 
-        $result = ZubQuant::verify((string) $token, (string) $verifyKey);
-        if (!$result['valid'] || !hash_equals((string) $result['payload'], $request->getContent())) {
+        try {
+            $result = ZubQuant::verify($token, $verifyKey);
+        } catch (Throwable) {
+            abort(403, 'Invalid ML-DSA-65 Post-Quantum Signature.');
+        }
+
+        if (
+            empty($result['valid'])
+            || !is_string($result['payload'])
+            || !hash_equals($result['payload'], $request->getContent())
+        ) {
             abort(403, 'Invalid ML-DSA-65 Post-Quantum Signature.');
         }
 

@@ -6,6 +6,7 @@ namespace Zubaer\LaravelZubQuant\Casts;
 
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
+use RuntimeException;
 use Zubaer\ZubQuant\ZubQuant;
 
 /**
@@ -24,6 +25,14 @@ class AsQuantumSealed implements CastsAttributes
     ) {
     }
 
+    private static function isValidSealedEnvelope(string $value): bool
+    {
+        return 1 === preg_match(
+            '/^zpq1\.xwing-aes256gcm\.[A-Za-z0-9_-]{1000,}\.[A-Za-z0-9_-]{12,32}\.[A-Za-z0-9_-]{16,}$/',
+            $value
+        );
+    }
+
     public function get(Model $model, string $key, mixed $value, array $attributes): mixed
     {
         if ($value === null || $value === '') {
@@ -31,11 +40,11 @@ class AsQuantumSealed implements CastsAttributes
         }
 
         $privateKey = function_exists('config') ? config('zubquant.private_key') : null;
-        if (empty($privateKey) || !str_starts_with((string) $value, 'zpq1.xwing-aes256gcm.')) {
+        if (!is_string($privateKey) || $privateKey === '' || !self::isValidSealedEnvelope((string) $value)) {
             return $value;
         }
 
-        return ZubQuant::open((string) $value, (string) $privateKey, [
+        return ZubQuant::open((string) $value, $privateKey, [
             'parseJson' => $this->asJson,
             'aad' => $model->getTable() . '.' . $key,
         ]);
@@ -47,12 +56,16 @@ class AsQuantumSealed implements CastsAttributes
             return null;
         }
 
-        if (is_string($value) && str_starts_with($value, 'zpq1.xwing-aes256gcm.')) {
+        if (is_string($value) && self::isValidSealedEnvelope($value)) {
             return $value;
         }
 
         $publicKey = function_exists('config') ? config('zubquant.public_key') : null;
-        return ZubQuant::seal($value, (string) $publicKey, [
+        if (!is_string($publicKey) || $publicKey === '') {
+            throw new RuntimeException('No ZUBQUANT_PUBLIC_KEY configured.');
+        }
+
+        return ZubQuant::seal($value, $publicKey, [
             'aad' => $model->getTable() . '.' . $key,
         ]);
     }

@@ -56,12 +56,19 @@ $phpSigKp = ZubQuant::generateSigningKeyPair($sigSeed);
 assertSameValue($phpSigKp['verifyKey'], $vectors['verifyKey'], 'PHP ML-DSA-65 KeyGen matches JS verifyKey bit-for-bit');
 assertSameValue($phpSigKp['signingKey'], $vectors['signingKey'], 'PHP ML-DSA-65 KeyGen matches JS signingKey bit-for-bit');
 
-$phpSignedToken = ZubQuant::sign($vectors['licensePayloadJson'], $vectors['signingKey']);
-assertSameValue($phpSignedToken, $vectors['signedToken'], 'PHP ML-DSA-65 sign() matches JS signedToken bit-for-bit');
+$phpSignedToken = ZubQuant::sign($vectors['licensePayloadJson'], $vectors['signingKey'], ['deterministic' => true]);
+assertSameValue($phpSignedToken, $vectors['signedToken'], 'PHP ML-DSA-65 deterministic sign() matches JS signedToken bit-for-bit');
 
 $verified = ZubQuant::verify($vectors['signedToken'], $vectors['verifyKey']);
 assertSameValue($verified['valid'], true, 'PHP ML-DSA-65 verify() validates JS signedToken');
 assertSameValue($verified['payload'], $vectors['licensePayloadJson'], 'PHP ML-DSA-65 verify() extracts exact payload');
 
-echo "\nAll 9 PHP <-> JS cross-language Post-Quantum test vectors passed!\n";
+$hedged = ZubQuant::sign($vectors['licensePayloadJson'], $vectors['signingKey']);
+assertSameValue($hedged !== $phpSignedToken && ZubQuant::verify($hedged, $vectors['verifyKey'])['valid'], true, 'PHP ML-DSA-65 hedged sign() is randomised and verifies');
+
+$parts = explode('.', $vectors['signedToken']);
+$legacy = ZubQuant::verify(implode('.', ['zpq1', 'mldsa65', $parts[2], $parts[3]]), $vectors['verifyKey']);
+assertSameValue($legacy, ['valid' => false, 'payload' => null, 'legacy' => true], 'PHP verify() flags pre-FIPS 204 tokens as legacy and invalid');
+
+echo "\nAll 12 PHP <-> JS cross-language Post-Quantum test vectors passed!\n";
 

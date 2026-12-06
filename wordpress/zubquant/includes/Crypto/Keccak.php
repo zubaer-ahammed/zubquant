@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Zubaer\ZubQuant;
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * FIPS 202 Keccak-f[1600] sponge for SHA3-256, SHA3-512, SHAKE128, and SHAKE256.
  * Bit-for-bit identical to packages/js-core/src/keccak.js.

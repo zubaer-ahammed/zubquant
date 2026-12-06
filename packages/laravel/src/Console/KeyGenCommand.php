@@ -27,6 +27,10 @@ class KeyGenCommand extends Command
 
         $passphrase = $this->option('passphrase');
         if (is_string($passphrase) && $passphrase !== '') {
+            if (strlen($passphrase) < 12) {
+                $this->error('Passphrase must be at least 12 characters long.');
+                return self::FAILURE;
+            }
             $locked = ZubQuant::protectPrivateKey($kem['privateKey'], $passphrase);
             $this->line('');
             $this->comment('# Passphrase-Locked Private Key Vault:');

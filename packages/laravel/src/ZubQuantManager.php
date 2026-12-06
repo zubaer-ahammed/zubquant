@@ -45,14 +45,15 @@ class ZubQuantManager
 
     /**
      * @param string|array<mixed> $payload
+     * @param array<string, mixed> $options
      */
-    public function sign(string|array $payload, ?string $signingKey = null): string
+    public function sign(string|array $payload, ?string $signingKey = null, array $options = []): string
     {
         $key = $signingKey ?? $this->signingKey;
         if (empty($key)) {
             throw new RuntimeException('No ZUBQUANT_SIGNING_KEY configured.');
         }
-        return ZubQuant::sign($payload, $key);
+        return ZubQuant::sign($payload, $key, $options);
     }
 
     /**

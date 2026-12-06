@@ -8,8 +8,15 @@ import { mldsaKeyGen, mldsaSign, mldsaVerify } from './mldsa65.js';
 
 const PUB_PREFIX = 'zpq1_pub_';
 const SEC_PREFIX = 'zpq1_sec_';
-const VFY_PREFIX = 'zpq1_vfy_';
-const SIG_PREFIX = 'zpq1_sig_';
+// FIPS 204 ML-DSA-65 verification key (1952-byte pk) and signing key (32-byte seed).
+const VFY_PREFIX = 'zpq1_mldsa_vfy_';
+const SIG_PREFIX = 'zpq1_mldsa_sig_';
+const SIG_TOKEN_ALG = 'ml-dsa-65';
+// Pre-FIPS 204 scheme used up to ZubQuant 1.0.3. It leaked the signing key through its signatures,
+// so its keys can no longer sign and its tokens never verify.
+const LEGACY_VFY_PREFIX = 'zpq1_vfy_';
+const LEGACY_SIG_PREFIX = 'zpq1_sig_';
+const LEGACY_SIG_TOKEN_ALG = 'mldsa65';
 const HKDF_INFO = new TextEncoder().encode('zubquant-zpq1-xwing-aes256gcm');
 
 function getWebCrypto() {
@@ -281,12 +288,16 @@ export function generateSigningKeyPair(seed32) {
 }
 
 /**
- * Signs a string, JSON object, or Uint8Array using ML-DSA-65.
- * Output format: zpq1.mldsa65.<base64url(payload)>.<base64url(signature)>
+ * Signs a string, JSON object, or Uint8Array using ML-DSA-65 (FIPS 204, hedged by default).
+ * Output format: zpq1.ml-dsa-65.<base64url(payload)>.<base64url(signature)>
+ * options.deterministic: FIPS 204 deterministic variant (for test vectors).
  */
-export function sign(payload, signingKeyStr) {
+export function sign(payload, signingKeyStr, options = {}) {
   if (typeof signingKeyStr !== 'string' || !signingKeyStr.startsWith(SIG_PREFIX)) {
-    throw new Error('Invalid ZubQuant signing key (expected prefix zpq1_sig_)');
+    if (typeof signingKeyStr === 'string' && signingKeyStr.startsWith(LEGACY_SIG_PREFIX)) {
+      throw new Error('Legacy ZubQuant signing key (zpq1_sig_) uses the insecure pre-FIPS 204 scheme; generate a new signing key pair');
+    }
+    throw new Error('Invalid ZubQuant signing key (expected prefix zpq1_mldsa_sig_)');
   }
   const seed = fromBase64Url(signingKeyStr.slice(SIG_PREFIX.length));
   let payloadBytes;
@@ -298,22 +309,36 @@ export function sign(payload, signingKeyStr) {
     payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
   }
 
-  const sigBytes = mldsaSign(seed, payloadBytes);
-  return ['zpq1', 'mldsa65', toBase64Url(payloadBytes), toBase64Url(sigBytes)].join('.');
+  const sigBytes = mldsaSign(seed, payloadBytes, { deterministic: !!options.deterministic });
+  return ['zpq1', SIG_TOKEN_ALG, toBase64Url(payloadBytes), toBase64Url(sigBytes)].join('.');
+}
+
+/**
+ * True for tokens made by the pre-FIPS 204 scheme (zpq1.mldsa65.*), which can never be trusted.
+ */
+export function isLegacySignedToken(signedToken) {
+  return typeof signedToken === 'string' && signedToken.startsWith(`zpq1.${LEGACY_SIG_TOKEN_ALG}.`);
 }
 
 /**
  * Verifies an ML-DSA-65 signed token using the public verification key.
+ * Legacy pre-FIPS 204 tokens are always invalid and are flagged with legacy: true.
  */
 export function verify(signedToken, verifyKeyStr, options = {}) {
   if (typeof verifyKeyStr !== 'string' || !verifyKeyStr.startsWith(VFY_PREFIX)) {
-    throw new Error('Invalid ZubQuant verify key (expected prefix zpq1_vfy_)');
+    if (typeof verifyKeyStr === 'string' && verifyKeyStr.startsWith(LEGACY_VFY_PREFIX)) {
+      throw new Error('Legacy ZubQuant verify key (zpq1_vfy_) belongs to the insecure pre-FIPS 204 scheme; generate a new signing key pair');
+    }
+    throw new Error('Invalid ZubQuant verify key (expected prefix zpq1_mldsa_vfy_)');
   }
   if (typeof signedToken !== 'string') {
     return { valid: false, payload: null };
   }
+  if (isLegacySignedToken(signedToken)) {
+    return { valid: false, payload: null, legacy: true };
+  }
   const parts = signedToken.split('.');
-  if (parts.length !== 4 || parts[0] !== 'zpq1' || parts[1] !== 'mldsa65') {
+  if (parts.length !== 4 || parts[0] !== 'zpq1' || parts[1] !== SIG_TOKEN_ALG) {
     return { valid: false, payload: null };
   }
   const verifyKeyBytes = fromBase64Url(verifyKeyStr.slice(VFY_PREFIX.length));

@@ -26,6 +26,7 @@ import {
   generateSigningKeyPair,
   sign,
   verify,
+  isLegacySignedToken,
   toBase64Url
 } from '../src/index.js';
 
@@ -164,12 +165,32 @@ test('ZPQ1 High-Level Envelope seal(), open(), protectPrivateKey(), and ML-DSA-6
     expires: '2028-12-31'
   };
 
-  const signedToken = sign(licensePayload, sigKp.signingKey);
-  assert.ok(signedToken.startsWith('zpq1.mldsa65.'));
+  assert.ok(sigKp.signingKey.startsWith('zpq1_mldsa_sig_'));
+  assert.ok(sigKp.verifyKey.startsWith('zpq1_mldsa_vfy_'));
+
+  // Deterministic token for the cross-language vector file; real use is hedged (default).
+  const signedToken = sign(licensePayload, sigKp.signingKey, { deterministic: true });
+  assert.ok(signedToken.startsWith('zpq1.ml-dsa-65.'));
+  assert.equal(sign(licensePayload, sigKp.signingKey, { deterministic: true }), signedToken);
 
   const verified = verify(signedToken, sigKp.verifyKey, { parseJson: true });
   assert.equal(verified.valid, true);
   assert.deepEqual(verified.payload, licensePayload);
+
+  const hedgedA = sign(licensePayload, sigKp.signingKey);
+  const hedgedB = sign(licensePayload, sigKp.signingKey);
+  assert.notEqual(hedgedA, hedgedB);
+  assert.equal(verify(hedgedA, sigKp.verifyKey).valid, true);
+  assert.equal(verify(hedgedB, sigKp.verifyKey).valid, true);
+
+  // Pre-FIPS 204 tokens and keys are refused.
+  const tokenParts = signedToken.split('.');
+  const legacyToken = ['zpq1', 'mldsa65', tokenParts[2], tokenParts[3]].join('.');
+  assert.deepEqual(verify(legacyToken, sigKp.verifyKey), { valid: false, payload: null, legacy: true });
+  assert.equal(isLegacySignedToken(legacyToken), true);
+  assert.equal(isLegacySignedToken(signedToken), false);
+  assert.throws(() => sign('x', 'zpq1_sig_' + sigKp.signingKey.slice('zpq1_mldsa_sig_'.length)), /Legacy/);
+  assert.throws(() => verify(signedToken, 'zpq1_vfy_AAAA'), /Legacy/);
 
   // Tamper test on signature
   const parts = signedToken.split('.');

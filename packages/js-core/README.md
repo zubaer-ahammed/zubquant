@@ -68,7 +68,7 @@ const token = sign(
   { license: 'pro', domain: 'zubaer.com', expires: '2028-12-31' },
   signingKey
 );
-// -> "zpq1.mldsa65.<payload>.<signature>"
+// -> "zpq1.ml-dsa-65.<payload>.<signature>"
 
 const result = verify(token, verifyKey, { parseJson: true });
 if (result.valid) {
