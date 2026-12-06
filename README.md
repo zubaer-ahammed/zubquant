@@ -14,7 +14,7 @@ Payloads sealed or signed in **JavaScript/TypeScript (Browser & Node.js)** can b
 | [`packages/php-core`](./packages/php-core) | **Composer (`zubaer/zubquant`)** | Pure PHP 8.1+ SDK with native OpenSSL/Libsodium acceleration and 100% `ZPQ1` wire compatibility. |
 | [`packages/laravel`](./packages/laravel) | **Composer (`zubaer/laravel-zubquant`)** | Laravel ServiceProvider, `ZubQuant` Facade, `AsQuantumSealed` Eloquent Cast, & Quantum Webhook Middleware. |
 | [`packages/pro-ui-vault`](./packages/pro-ui-vault) | **Polar.sh Pro Add-on** | WebAuthn Passkey (TouchID/FaceID) Private Key Vault, Multi-Recipient Splitting (M-of-N / Admin+Recovery), & Key Rotation CLI. |
-| [`wordpress/zubquant`](./wordpress/zubquant) | **WordPress.org (Free)** | Zero-Knowledge Quantum Vault for WordPress forms, comments, browser-side admin decryption, & quantum-signed audit logs. |
+| [`wordpress/zubquant`](./wordpress/zubquant) | **[WordPress.org (Free)](https://wordpress.org/plugins/zubquant/)** | Zero-Knowledge Quantum Vault for WordPress forms, comments, browser-side admin decryption, & quantum-signed audit logs. |
 | [`wordpress/zubquant-pro`](./wordpress/zubquant-pro) | **Freemius (Pro)** | Automatic Post-Quantum encryption for Elementor Forms, Ninja Forms, Contact Form 7, WooCommerce PII, Passkey Unlock, & Encrypted Backups. |
 | [`spec/test-vectors.json`](./spec/test-vectors.json) | **Spec & Vectors** | Deterministic cross-language test vectors verifying bit-for-bit interoperability between JS and PHP. |
 
