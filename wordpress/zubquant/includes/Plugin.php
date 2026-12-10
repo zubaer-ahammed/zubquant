@@ -511,8 +511,13 @@ final class Plugin {
 			return;
 		}
 
-		$keys = self::ensure_crypto_keys();
-		self::append_signed_audit_row( $event_type, get_current_user_id(), $details, $keys['signingKey'] );
+		try {
+			$keys = self::ensure_crypto_keys();
+			self::append_signed_audit_row( $event_type, get_current_user_id(), $details, $keys['signingKey'] );
+		} catch ( \Throwable $e ) {
+			// Audit logging runs inside logins and admin actions; a failure here must not break them.
+			self::log_hook_error( 'record_quantum_audit_event', $e );
+		}
 	}
 
 	/**
@@ -603,12 +608,40 @@ final class Plugin {
 		}
 	}
 
-	public function log_user_login( string $user_login, \WP_User $user ): void {
-		if ( user_can( $user, 'manage_options' ) ) {
-			$this->record_quantum_audit_event(
-				'admin_login',
-				array( 'user_login' => $user_login, 'user_id' => $user->ID )
-			);
+	/**
+	 * Log admin logins. Runs after WordPress accepted the login and must never break it: some SSO and
+	 * 2FA plugins fire `wp_login` with only the login name, so the user argument is optional.
+	 *
+	 * @param mixed $user_login Login name.
+	 * @param mixed $user       User object (optional).
+	 */
+	public function log_user_login( $user_login, $user = null ): void {
+		try {
+			$user_login = (string) $user_login;
+			if ( ! ( $user instanceof \WP_User ) ) {
+				$user = get_user_by( 'login', $user_login );
+			}
+			if ( $user instanceof \WP_User && user_can( $user, 'manage_options' ) ) {
+				$this->record_quantum_audit_event(
+					'admin_login',
+					array( 'user_login' => $user_login, 'user_id' => $user->ID )
+				);
+			}
+		} catch ( \Throwable $e ) {
+			self::log_hook_error( 'log_user_login', $e );
+		}
+	}
+
+	/**
+	 * Record an error from a login or password hook without interrupting the request.
+	 *
+	 * @param string     $where Hook handler name.
+	 * @param \Throwable $e     Error.
+	 */
+	private static function log_hook_error( string $where, \Throwable $e ): void {
+		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+			error_log( 'ZubQuant ' . $where . ': ' . get_class( $e ) . ': ' . $e->getMessage() );
 		}
 	}
 
@@ -917,6 +950,21 @@ final class Plugin {
 	 * password is correct, so deactivating, deleting or reinstalling ZubQuant can never lock anyone out.
 	 */
 	public function seal_user_password( int $user_id, string $trigger ): void {
+		try {
+			$this->write_password_seal( $user_id, $trigger );
+		} catch ( \Throwable $e ) {
+			// Fail open: sealing runs during logins and password changes and must never interrupt them.
+			self::log_hook_error( 'seal_user_password', $e );
+		}
+	}
+
+	/**
+	 * Sign and store the user's password seal.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $trigger What caused the (re)seal.
+	 */
+	private function write_password_seal( int $user_id, string $trigger ): void {
 		if ( $user_id <= 0 || ! self::is_password_seal_active() ) {
 			return;
 		}
@@ -954,8 +1002,24 @@ final class Plugin {
 	 * @param string   $user_login Login name.
 	 * @param \WP_User $user       Logged-in user.
 	 */
-	public function check_password_seal_on_login( $user_login, $user ): void {
-		unset( $user_login );
+	public function check_password_seal_on_login( $user_login, $user = null ): void {
+		try {
+			if ( ! ( $user instanceof \WP_User ) ) {
+				$user = get_user_by( 'login', (string) $user_login );
+			}
+			$this->check_password_seal( $user );
+		} catch ( \Throwable $e ) {
+			// Fail open: the login already succeeded and must stay that way.
+			self::log_hook_error( 'check_password_seal_on_login', $e );
+		}
+	}
+
+	/**
+	 * Compare the user's password hash with their signed seal; alert and re-seal on a mismatch.
+	 *
+	 * @param mixed $user User object.
+	 */
+	private function check_password_seal( $user ): void {
 		if ( ! ( $user instanceof \WP_User ) || ! self::is_password_seal_active() ) {
 			return;
 		}
